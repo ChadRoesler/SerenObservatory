@@ -31,6 +31,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from .. import manifests
+from ._serving import serving
 
 DEFAULT_ENDPOINT = "/inference"
 TRANSCRIBE_DEFAULT_TIMEOUT = 120.0
@@ -76,7 +77,7 @@ async def transcribe(port: int, endpoint: str, data: bytes, filename: str, langu
 def register(router: APIRouter) -> None:
     @router.get("/models")
     async def list_models():
-        manifest = manifests.load_service("whisper")
+        manifest = manifests.load_service(serving("whisper"))
         if manifest is None:
             raise HTTPException(404, "whisper not installed on this node")
 
@@ -128,7 +129,7 @@ def register(router: APIRouter) -> None:
         """multipart: file (WAV), language?, timeout_seconds? -> {ok, text,
         seconds, model} | {ok: false, error, detail}. The server must be up:
         ensure it first (Lodestar does, in its `hear` route)."""
-        m = manifests.load_service("whisper")
+        m = manifests.load_service(serving("whisper"))
         if m is None:
             raise HTTPException(404, "whisper not installed on this node")
         data = await file.read()

@@ -34,6 +34,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from .. import manifests
+from ._serving import serving
 
 SPEAK_DEFAULT_TIMEOUT = 120.0
 SPEAK_MAX_TIMEOUT = 600.0
@@ -113,7 +114,7 @@ async def first_voice(port: int) -> str:
 def register(router: APIRouter) -> None:
     @router.post("/speak")
     async def speak_route(body: SpeakBody):
-        m = manifests.load_service("speaker")
+        m = manifests.load_service(serving("speaker"))
         if m is None:
             raise HTTPException(404, "speaker not installed on this node")
         text = (body.text or "").strip()
@@ -131,7 +132,7 @@ def register(router: APIRouter) -> None:
 
     @router.get("/voices")
     async def voices_route():
-        m = manifests.load_service("speaker")
+        m = manifests.load_service(serving("speaker"))
         if m is None:
             raise HTTPException(404, "speaker not installed on this node")
         out = await voices(int(m.get("port") or 8087))

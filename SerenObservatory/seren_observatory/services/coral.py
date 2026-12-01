@@ -16,13 +16,14 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from .. import manifests
+from ._serving import serving
 
 
 def register(router: APIRouter) -> None:
     @router.get("/device")
     async def device_status():
         """Reports whether the Coral PCIe device is present + accessible."""
-        m = manifests.load_service("coral")
+        m = manifests.load_service(serving("coral"))
         if m is None:
             raise HTTPException(404, "coral not installed on this node")
 
@@ -63,7 +64,7 @@ def register(router: APIRouter) -> None:
         Returns the test's stdout/stderr - useful for the dashboard to show
         a green/red light without the user SSHing in.
         """
-        m = manifests.load_service("coral")
+        m = manifests.load_service(serving("coral"))
         if m is None:
             raise HTTPException(404, "coral not installed on this node")
 

@@ -1,7 +1,10 @@
 """
 llama.cpp service-specific endpoints.
 
-Mounted under /api/v1/service/llama.
+Mounted under /api/v1/service/llama, and reached under the name of any other
+service on this node that is llama.cpp too (service_routes.KindRouting): a
+node may run one for a single job under a name of its own, and its shelf is
+its own manifest's models_dir and env file.
 
 Endpoints:
     GET    /models           - list .gguf files in the configured models dir,
@@ -41,6 +44,7 @@ from fastapi import APIRouter, Body, HTTPException
 from seren_sinew.atomic import write_text
 
 from .. import manifests
+from ._serving import serving
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.gguf$")
 _MODEL_LINE = re.compile(r"^(\s*)LLAMA_MODEL=(.*)$")
@@ -48,9 +52,9 @@ _PREV_LINE = re.compile(r"^\s*LLAMA_MODEL_PREVIOUS=")
 
 
 def _manifest() -> dict[str, Any]:
-    m = manifests.load_service("llama")
+    m = manifests.load_service(serving("llama"))
     if m is None:
-        raise HTTPException(404, "llama not installed on this node")
+        raise HTTPException(404, f"{serving('llama')} not installed on this node")
     return m
 
 

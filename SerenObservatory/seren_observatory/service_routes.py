@@ -16,7 +16,10 @@ Universal verbs (live on every service that's installed):
                                   moves it - see manifests.py)
 
 Service-specific verbs (live only when a handler module exists for the
-service): see seren_observatory/services/<name>.py for what each exposes.
+service's KIND): see seren_observatory/services/<kind>.py for what each
+exposes. A service reaches its kind's verbs under its own name: its manifest
+says what it is ("handler": "llama", or the "implementation" the installers
+write), and KindRouting below hands the request over.
 
 DISCOVERED PER REQUEST, NOT AT STARTUP. The universal verbs are ONE router
 with `{name}` as a path parameter, and the manifest is loaded when the
@@ -38,7 +41,11 @@ answer", and then the operator loses the one line that says why.
 """
 from __future__ import annotations
 
+import re
+from urllib.parse import quote
+
 from fastapi import APIRouter, FastAPI, HTTPException, Request
+from starlette.routing import Match, Mount
 
 from . import lifecycle, manifests, services as services_pkg
 
@@ -145,6 +152,68 @@ async def get_logs(name: str, lines: int = 100):
     if lines < 1 or lines > 10_000:
         raise HTTPException(400, "lines must be between 1 and 10000")
     return await lifecycle.tail_log(m, lines=lines)
+
+
+_SERVICE_PATH = re.compile(r"^/api/v1/service/([^/]+)/(.+)$")
+
+
+class KindRouting:
+    """A service's own verbs, under whatever the service is called.
+
+    The specific handlers are mounted under a kind's name
+    (/api/v1/service/llama/models). A service of that kind with a name of its
+    own ("hippocampus-llama": llama.cpp run for one job) matched none of
+    them, so it could be started and stopped and nothing else. This hands a
+    request for such a service to its kind's handler, which then loads the
+    manifest of the service that was asked for (services.serving).
+
+    It steps in only when all of these hold, and otherwise passes the request
+    on untouched:
+      - the path is /api/v1/service/<name>/<rest>, and <name> is not itself a
+        kind (those already have their routes)
+      - no route answers the path as it stands (a universal verb such as
+        /start or /manifest always wins, exactly as it does for a kind's
+        own name)
+      - <name> is installed here and its manifest names a kind (services.kind_of)
+      - that kind's handler has a route for <rest> and this method
+
+    Pure ASGI, and added first so it sits nearest the routes: the logging and
+    the auth outside it see the path that was asked for, and the name it sets
+    is in the same context the endpoint runs in.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    @staticmethod
+    def _answered(scope) -> bool:
+        # Every route and every included router, but no Mount: a mount answers
+        # for its whole prefix (the viewer's files), which says nothing here.
+        # Depending on the FastAPI installed, an included router's routes sit
+        # in this list themselves or behind one entry that matches for them.
+        return any(not isinstance(r, Mount) and r.matches(scope)[0] == Match.FULL
+                   for r in scope["app"].router.routes)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http" or "app" not in scope:
+            return await self.app(scope, receive, send)
+        m = _SERVICE_PATH.match(scope.get("path") or "")
+        if not m or m.group(1) in services_pkg.HANDLERS or self._answered(scope):
+            return await self.app(scope, receive, send)
+        name, rest = m.group(1), m.group(2)
+        manifest = manifests.load_service(name)
+        kind = services_pkg.kind_of(manifest) if manifest else None
+        if not kind:
+            return await self.app(scope, receive, send)
+        path = f"/api/v1/service/{kind}/{rest}"
+        as_kind = {**scope, "path": path, "raw_path": quote(path).encode("ascii")}
+        if not self._answered(as_kind):
+            return await self.app(scope, receive, send)
+        token = services_pkg._SERVING_AS.set(name)
+        try:
+            await self.app(as_kind, receive, send)
+        finally:
+            services_pkg._SERVING_AS.reset(token)
 
 
 def register_all_services(app: FastAPI) -> list[str]:

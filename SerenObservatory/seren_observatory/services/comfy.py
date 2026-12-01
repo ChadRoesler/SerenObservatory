@@ -37,6 +37,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from seren_sinew.atomic import write_json
 
 from .. import comfy_catalog, manifests
+from ._serving import serving
 
 # Each Comfy resource type maps to a serviceSpecific manifest field + a set
 # of file extensions to enumerate.
@@ -286,28 +287,28 @@ async def generate(port: int, workflow: dict[str, Any], timeout: float, free_aft
 def register(router: APIRouter) -> None:
     @router.get("/checkpoints")
     async def list_checkpoints():
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         return _list_dir(m, "checkpoints")
 
     @router.get("/loras")
     async def list_loras():
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         return _list_dir(m, "loras")
 
     @router.get("/vae")
     async def list_vae():
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         return _list_dir(m, "vae")
 
     @router.delete("/{resource}/{name}")
     async def delete_resource(resource: str, name: str):
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
 
@@ -320,7 +321,7 @@ def register(router: APIRouter) -> None:
         """The catalog, and how the latest scan went. With none on disk yet,
         a quick one (headers only) is made now and the hashing and CivitAI
         lookups start behind it."""
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         root = models_root(m)
@@ -358,7 +359,7 @@ def register(router: APIRouter) -> None:
     @router.post("/catalog/scan")
     async def catalog_scan(request: Request, body: dict = Body(default={})):
         """{hash: none|loras|all (default loras), civitai: bool (default true)}"""
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         root = models_root(m)
@@ -375,7 +376,7 @@ def register(router: APIRouter) -> None:
     async def generate_route(body: dict = Body(...)):
         """{workflow: <ComfyUI API-format graph>, timeout_seconds?, free_after?}
         -> {ok, images: [{filename, mime, data (base64)}], seconds} | {ok: false, error, detail}"""
-        m = manifests.load_service("comfy")
+        m = manifests.load_service(serving("comfy"))
         if m is None:
             raise HTTPException(404, "comfy not installed on this node")
         wf = body.get("workflow")

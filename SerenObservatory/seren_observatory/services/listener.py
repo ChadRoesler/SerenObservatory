@@ -28,6 +28,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from .. import manifests
+from ._serving import serving
 
 LISTEN_DEFAULT_TIMEOUT = 180.0
 LISTEN_MAX_TIMEOUT = 900.0
@@ -78,7 +79,7 @@ def register(router: APIRouter) -> None:
     @router.post("/listen")
     async def listen_route(file: UploadFile = File(...), prompt: str = Form(""),
                            max_new_tokens: int = Form(400), timeout_seconds: float = Form(LISTEN_DEFAULT_TIMEOUT)):
-        m = manifests.load_service("listener")
+        m = manifests.load_service(serving("listener"))
         if m is None:
             raise HTTPException(404, "listener not installed on this node")
         data = await _read(file, "file")
@@ -91,7 +92,7 @@ def register(router: APIRouter) -> None:
     @router.post("/compare")
     async def compare_route(a: UploadFile = File(...), b: UploadFile = File(...), prompt: str = Form(""),
                             max_new_tokens: int = Form(500), timeout_seconds: float = Form(LISTEN_DEFAULT_TIMEOUT)):
-        m = manifests.load_service("listener")
+        m = manifests.load_service(serving("listener"))
         if m is None:
             raise HTTPException(404, "listener not installed on this node")
         files = {"a": (a.filename or "a.wav", await _read(a, "a"), "audio/wav"),

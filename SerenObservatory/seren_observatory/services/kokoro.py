@@ -15,12 +15,13 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from .. import manifests
+from ._serving import serving
 
 
 def register(router: APIRouter) -> None:
     @router.get("/voices")
     async def list_voices():
-        manifest = manifests.load_service("kokoro")
+        manifest = manifests.load_service(serving("kokoro"))
         if manifest is None:
             raise HTTPException(404, "kokoro not installed on this node")
 
@@ -38,7 +39,7 @@ def register(router: APIRouter) -> None:
 
     @router.delete("/voices/{name}")
     async def delete_voice(name: str):
-        manifest = manifests.load_service("kokoro")
+        manifest = manifests.load_service(serving("kokoro"))
         if manifest is None:
             raise HTTPException(404, "kokoro not installed on this node")
 

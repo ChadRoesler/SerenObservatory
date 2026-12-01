@@ -133,6 +133,16 @@ them). Each goes to the service on the box at its manifest's port, and each
 answers with a status when it cannot: 503 while it loads or when it is down,
 502 when it refused what it was sent.
 
+**A service's own verbs, whatever it is called.** Some verbs belong to a kind of
+service, not to every service: llama's model shelf (`GET /service/llama/models`,
+`POST .../models/fetch`, `PUT .../model`), whisper's transcribe, and so on. A
+service of that kind under a name of its own reaches them under its own name
+(`GET /service/drafting-llama/models`), and they act on that service's own
+manifest: its models folder, its env file. A manifest says what kind it is with
+`"handler": "llama"`, or by the `"implementation"` the installers already write
+(`llama.cpp`, `whisper.cpp`, `faster-whisper`, `kokoro-fastapi`, `comfyui`). A
+manifest that says neither has the universal verbs only.
+
 **Upgrades.** `POST /service/<name>/upgrade {"version": "5.0.2"}` upgrades a
 pip-installed service as a job (`GET /upgrades/<id>` follows it): the
 service's own snapshot, its config and `.env` files held, `pip install

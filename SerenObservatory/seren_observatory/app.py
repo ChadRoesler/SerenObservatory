@@ -32,7 +32,7 @@ from . import __version__, manifests
 from .auth import BearerAuthMiddleware, load_token, resolve_secrets_path
 from .config import ObservatoryConfig, load_config
 from seren_sinew.request_log import RequestLoggingMiddleware
-from .service_routes import register_all_services
+from .service_routes import KindRouting, register_all_services
 from .system_routes import router as system_router
 
 from seren_meninges import get_version
@@ -96,6 +96,8 @@ def create_app(cfg: ObservatoryConfig | None = None) -> FastAPI:
     app.state.secrets_path = secrets_path          # other per-node keys live there too (comfy's civitai_key)
     token = load_token(secrets_path)
     app.state.has_token = bool(token)              # the carabiner routes stay shut without one, GETs too
+    # KindRouting goes on before both, so it runs innermost, next to the routes.
+    app.add_middleware(KindRouting)
     app.add_middleware(BearerAuthMiddleware, expected_token=token,
                        secrets_path=secrets_path)
     app.add_middleware(

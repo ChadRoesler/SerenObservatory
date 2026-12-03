@@ -178,6 +178,30 @@ async def get_gallery(name: str, rest: str = ""):
     return _relay(name, await _forward(name, "GET", path), says_its_own_404=True)
 
 
+@router.post("/{name}/gallery/keep")
+async def post_gallery_keep(name: str, request: Request):
+    """{name, data (base64), note?} -> the service's own POST /gallery/keep,
+    with its own bearer: a picture from elsewhere in the house put in this
+    box's gallery, where Memory here may keep it (2 Dec 2026; Lodestar fronts
+    it, seren_lodestar.routes.gallery). The service's refusal - not a
+    picture, too big - comes back as it said it."""
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "send the picture as JSON: {name, data, note?}")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "send the picture as JSON: {name, data, note?}")
+    r = await _forward(name, "POST", "/gallery/keep", body, timeout=120.0)
+    if r.status_code >= 400 and r.status_code != 401:
+        try:
+            said = r.json()
+        except ValueError:
+            said = {}
+        raise HTTPException(r.status_code, (said or {}).get("detail") or (said or {}).get("error")
+                            or f"{name} answered {r.status_code}")
+    return _relay(name, r, says_its_own_404=True)
+
+
 @router.get("/{name}/stores/snapshots/{snapshot_id}/archive")
 async def get_archive(name: str, snapshot_id: str, since: Optional[str] = None):
     """One snapshot's archive, streamed through from the service: a store of

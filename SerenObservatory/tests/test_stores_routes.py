@@ -162,6 +162,35 @@ async def test_the_gallery_is_relayed_and_the_file_streamed(wired, service):
         assert (await c.get("/api/v1/service/SerenMemory-wren/gallery/..%2Fx")).status_code == 400
 
 
+async def test_a_picture_is_carried_into_the_gallery(wired, service):
+    """2 Dec 2026: Lodestar's POST /api/v1/gallery/{node}/keep lands here; the
+    picture goes on to the Workbench's own /gallery/keep with its own bearer,
+    and a refusal comes back in the service's words."""
+    app, keeper, calls = wired
+    service_app, _ = service
+    from starlette.responses import JSONResponse as _J
+    from starlette.routing import Route
+    got = {}
+
+    async def keep(request):
+        body = await request.json()
+        got.update(body)
+        if body.get("name") == "notes.txt":
+            return _J({"detail": "only pictures (png, jpeg, gif, webp) go in the gallery"}, status_code=415)
+        return _J({"ok": True, "path": "/mnt/g/2026-12-02/120000-kept-x.png", "day": "2026-12-02",
+                   "file": "120000-kept-x.png", "bytes": 48})
+    service_app.router.routes[:0] = [Route("/gallery/keep", keep, methods=["POST"])]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=OBS) as c:
+        r = await c.post("/api/v1/service/SerenMemory-wren/gallery/keep",
+                         json={"name": "x.png", "data": "iVBORw0KGgo=", "note": {"from": "symposium"}})
+        assert r.status_code == 200 and r.json()["path"].endswith("-kept-x.png")
+        assert got["note"] == {"from": "symposium"} and calls[-1][2]["Authorization"] == "Bearer svc-secret"
+        r = await c.post("/api/v1/service/SerenMemory-wren/gallery/keep", json={"name": "notes.txt", "data": "aGk="})
+        assert r.status_code == 415 and "only pictures" in r.json()["detail"]
+        assert (await c.post("/api/v1/service/SerenMemory-wren/gallery/keep", content=b"[1]",
+                             headers={"content-type": "application/json"})).status_code == 400
+
+
 async def test_plain_answers_for_the_three_ways_it_cannot(wired, fake_home, monkeypatch):
     app, keeper, calls = wired
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=OBS) as c:

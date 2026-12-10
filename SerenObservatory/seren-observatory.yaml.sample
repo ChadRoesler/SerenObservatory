@@ -50,3 +50,8 @@ server:
   port: 7777
   # secrets_path: ~/seren/<install name>/secrets.json   # default ~/.seren/secrets.json
   # manifests_dir: ~/seren/<install name>/manifests     # default ~/.seren/services
+  # installed_dir: C:\Users\you\.seren\installed        # the installers' records (default ~/.seren/installed);
+  #                                                      # named when this runs as another account (LocalSystem)
+
+# tls:
+#   trust_system_store: true   # behind a proxy with a root of its own (needs the [corp] extra)

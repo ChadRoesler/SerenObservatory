@@ -33,6 +33,12 @@ Two installs on one host must not list and restart each other's services.
 the node's GPU daemons live there. See manifests.rosters.)
 node.json is not movable: it describes the box, not an install.
 
+And so is the install ledger's - ``server.installed_dir`` (default
+~/.seren/installed), beaten by $SEREN_INSTALLED_DIR; upgrades.ledger_dirs owns
+that order. The ledger is in the profile of whoever ran the installer, and a
+service running as LocalSystem has another ~: it found no records there and
+called every service "not upgradable" (9 Dec 2026).
+
 Precedence (highest wins):
     1. Env vars  (AGENT_HOST/AGENT_PORT, and the SEREN_AGENT_* aliases;
                   SEREN_OBSERVATORY_SECRETS for the secrets path, applied at
@@ -58,6 +64,14 @@ try:
     _HAS_YAML = True
 except ImportError:  # pragma: no cover - pyyaml is a hard dep, but be lenient
     _HAS_YAML = False
+
+
+class TlsConfig(BaseModel):
+    """Outbound TLS. ``trust_system_store: true`` verifies against the OS trust
+    store (a box behind a proxy with a root of its own), through the ``corp``
+    extra's truststore. pip does this by itself; this is for what the
+    Observatory fetches: models, and whatever else goes out from here."""
+    trust_system_store: bool = False
 
 
 class UpdatesConfig(BaseModel):
@@ -133,6 +147,10 @@ class ObservatoryConfig(BaseModel):
     # WHERE the services/*.json roster is. Raw string for the same reason;
     # the env override and expansion happen in manifests.resolve_manifests_dir.
     manifests_dir: str = "~/.seren/services"
+    # WHERE the installers' records are (<service>.json: the package, its venv).
+    # Raw string; upgrades.ledger_dirs has the env override and the expansion.
+    installed_dir: str = "~/.seren/installed"
+    tls: TlsConfig = Field(default_factory=TlsConfig)
     updates: UpdatesConfig = Field(default_factory=UpdatesConfig)
     ripple: RippleConfig = Field(default_factory=RippleConfig)
     carabiners: CarabinersConfig = Field(default_factory=CarabinersConfig)
@@ -176,10 +194,10 @@ def _load_yaml_lenient(path: Path) -> dict[str, Any]:
 
 def _apply_server_overrides(cfg: ObservatoryConfig, server: dict[str, Any], *, source: str) -> None:
     """Apply per-key overrides; each key try/except'd so one bad value doesn't
-    sink the others. Only host/port/secrets_path/manifests_dir are known -
+    sink the others. Only host/port/secrets_path/manifests_dir/installed_dir are known -
     anything else is ignored with a note (notably 'bearer_token', which is
     intentionally NOT honored here)."""
-    known = {"host", "port", "secrets_path", "manifests_dir"}
+    known = {"host", "port", "secrets_path", "manifests_dir", "installed_dir"}
     saw_token = False
     for key, raw in server.items():
         if key == "bearer_token":
@@ -240,7 +258,7 @@ def load_config(path: Optional[str] = None) -> ObservatoryConfig:
             _apply_server_overrides(cfg, server, source=str(yaml_path))
         elif server is not None:
             print(f"[seren-observatory] config: 'server' in {yaml_path} must be a mapping; ignoring")
-        for block in ("updates", "ripple", "carabiners"):
+        for block in ("tls", "updates", "ripple", "carabiners"):
             values = data.get(block)
             if isinstance(values, dict):
                 _apply_block(cfg, block, values, source=str(yaml_path))
@@ -269,3 +287,20 @@ def load_config(path: Optional[str] = None) -> ObservatoryConfig:
     if (v := os.getenv("SEREN_AGENT_UPDATES_ENABLED")) is not None:
         cfg.updates.enabled = v.strip().lower() in ("1", "true", "yes", "on")
     return cfg
+
+
+def trust_system_store(cfg: ObservatoryConfig) -> bool:
+    """tls.trust_system_store, done: before the app is built, so before
+    anything opens a connection. True when it took; on without the package is
+    said and carried on from."""
+    if not cfg.tls.trust_system_store:
+        return False
+    try:
+        import truststore
+    except ImportError:
+        print("[seren-observatory] tls.trust_system_store is on but 'truststore' is not installed: "
+              "pip install 'seren-observatory[corp]' (continuing with certifi)")
+        return False
+    truststore.inject_into_ssl()
+    print("[seren-observatory] TLS: using the OS trust store")
+    return True

@@ -1,6 +1,8 @@
-<!-- Two .view panels the shell's showTab() toggles. System = node vitals +
+<!-- Three .view panels the shell's showTab() toggles. System = node vitals +
      node.json + thermal zones + the carabiners clipped on the box. Services =
-     the roster table with lifecycle controls + an on-demand log peek. #error-slot carries connect/auth errors
+     the roster table with lifecycle controls + an on-demand log peek. Updates =
+     what pip would move on this box, and the button that moves it
+     (seren_observatory.box). #error-slot carries connect/auth errors
      (e.g. a 401 prompting the token, surfaced by scripts.js). -->
 <div id="error-slot"></div>
 
@@ -32,4 +34,16 @@
     </div>
     <div id="svc-table"></div>
     <pre id="logbox" class="logbox" style="display:none;"></pre>
+</section>
+
+<section class="view" id="updates">
+    <div class="toolbar">
+        <button class="btn primary" id="upd-all" onclick="updateBox()" disabled>Update all</button>
+        <button class="btn" id="upd-check" onclick="checkBox()">Check now</button>
+        <div class="spacer"></div>
+        <span class="hint" id="upd-hint"></span>
+    </div>
+    <div id="upd-run" aria-live="polite"></div>
+    <div id="upd-table"></div>
+    <div id="upd-unseen"></div>
 </section>

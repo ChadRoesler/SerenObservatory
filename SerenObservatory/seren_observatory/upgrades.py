@@ -56,7 +56,8 @@ seren-corpus-callosum-wren) is the one that counts, when there is one.
 
 WHERE THE INSTALL IS. A manifest says how to run a service, not how it was
 installed. The Starwright install ledger does: ~/.seren/installed/
-<service>[@<instance>].json ($SEREN_INSTALLED_DIR moves it) names the
+<service>[@<instance>].json ($SEREN_INSTALLED_DIR moves it, then the config's
+server.installed_dir: a service in another account has another ~) names the
 package, the venv and the extras. The record whose config (or app folder)
 matches the manifest's is the one. A manifest that carries `package` and
 `venv` itself wins over the ledger. No record: not something this Observatory
@@ -128,12 +129,24 @@ def upgrades_dir() -> Path:
     return manifests.resolve_manifests_dir().parent / "upgrades"
 
 
+# The config's server.installed_dir, handed over by create_app: module state for
+# the reason manifests._configured_dir is.
+_configured_installed_dir: Optional[str] = None
+
+
+def configure(installed_dir: Optional[str]) -> None:
+    global _configured_installed_dir
+    _configured_installed_dir = installed_dir or None
+
+
 def ledger_dirs() -> list[Path]:
-    dirs = []
-    env = os.getenv(INSTALLED_ENV)
-    if env:
-        dirs.append(Path(os.path.expanduser(env)))
-    dirs.append(Path(os.path.expanduser("~/.seren/installed")))
+    """Where the install records are, the one that wins first."""
+    dirs: list[Path] = []
+    for d in (os.getenv(INSTALLED_ENV), _configured_installed_dir, "~/.seren/installed"):
+        if d:
+            p = Path(os.path.expanduser(d))
+            if not any(_same(p, x) for x in dirs):
+                dirs.append(p)
     return dirs
 
 
@@ -984,14 +997,18 @@ async def take_snapshot(name: str, reason: str) -> dict[str, Any]:
         r = await _forward(name, "POST", "/stores/snapshot", body={"reason": reason}, timeout=TIMEOUT)
     except HTTPException as e:
         return {"ok": False, "error": str(e.detail)}
-    if r.status_code == 404:
+    # 405 too: a service with no snapshot route can have another under the same
+    # path. The Callosum's DELETE /stores/{name} made every upgrade of it "no
+    # snapshot, so no upgrade" when nobody had pulled a copy first (9 Dec 2026).
+    if r.status_code in (404, 405):
         return {"ok": True, "skipped": "keeps no snapshots"}
     try:
         body = r.json()
     except ValueError:
         body = {}
     if r.status_code >= 400 or not isinstance(body, dict):
-        return {"ok": False, "error": (body or {}).get("error") if isinstance(body, dict) else f"HTTP {r.status_code}"}
+        said = (body.get("error") or body.get("detail")) if isinstance(body, dict) else None
+        return {"ok": False, "error": str(said or f"HTTP {r.status_code}")}
     snap = body.get("snapshot") or {}
     return {"ok": True, "id": snap.get("id"), "snapshot": snap}
 

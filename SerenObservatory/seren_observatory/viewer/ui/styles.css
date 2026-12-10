@@ -219,6 +219,47 @@ a { text-decoration: none; }
     .btn-mini:disabled { opacity: .4; cursor: not-allowed; }
     .btn-mini:disabled:hover { border-color: var(--line); color: var(--muted); }
 
+/* -- updates ------------------------------------------------------------- */
+.upd-head, .upd-row {
+    display: grid;
+    grid-template-columns: 1.5fr 1.2fr 1.3fr 100px 84px;
+    gap: 4px 10px;
+    align-items: center;
+    padding: 9px 12px;
+}
+.upd-head {
+    color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+    border-bottom: 1px solid var(--line);
+}
+    .upd-head > span:nth-child(4), .upd-row .col { text-align: center; }
+.upd-row {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    margin-top: 8px; font-size: 12.5px;
+}
+.upd-row .nm, .upd-step .nm { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.upd-row .mono, .upd-step .mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+    .upd-row .to { color: var(--accent); white-space: nowrap; }
+    .upd-row .libs { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.upd-row .why { grid-column: 1 / -1; }
+.why { color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.upd-banner {
+    background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 9px; padding: 11px 14px; margin-bottom: 14px; font-size: 13px;
+}
+    .upd-banner.fine { border-left-color: var(--ok); }
+    .upd-banner.bad { border-left-color: var(--danger); }
+    .upd-banner .head { display: flex; gap: 8px; align-items: baseline; }
+.upd-step { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding-top: 7px; }
+    .upd-step .why { flex-basis: 100%; }
+.health-chip.busy { color: var(--accent); border-color: var(--accent); }
+.health-chip.hold { color: var(--warn); border-color: var(--warn); }
+#upd-unseen .hint { margin: 12px 0 0; }
+@media (max-width: 720px) {
+    .upd-head { display: none; }
+    .upd-row { grid-template-columns: 1fr auto; }
+    .upd-row .col, .upd-row .acts { justify-self: end; }
+}
+
 /* -- log peek ------------------------------------------------------------ */
 .logbox {
     margin-top: 16px;

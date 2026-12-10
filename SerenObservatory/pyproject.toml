@@ -50,6 +50,9 @@ dev = [
 	"pytest-asyncio>=0.24",
 	"httpx2>=0.28",   # Starlette TestClient's successor HTTP backend (Tom Christie / pydantic); silences the httpx-deprecation warning
 ]
+# The OS trust store, for a box behind a proxy with a root of its own: with
+# tls.trust_system_store: true. Starwright's --corp sets both.
+corp = ["truststore>=0.9"]
 # Kept as an EMPTY alias. Update checking is CORE in seren-meninges now, and
 # meninges is already a core dependency of this service, so there is nothing
 # left for this extra to install. The name stays because it appears in the

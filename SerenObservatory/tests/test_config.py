@@ -192,3 +192,39 @@ def test_bad_updates_value_falls_back(cfg_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "ignored bad value for 'updates.check_interval_hours'" in out
     assert "unknown updates key 'phone_home'" in out
+
+
+# ── another account's ~ , and a proxy's root ─────────────────────────────────
+
+def test_the_install_ledger_can_be_named_and_the_env_beats_it(cfg_path, fake_home, monkeypatch):
+    """A LocalSystem service has SYSTEM's ~, and the records are in the
+    installer's: every service read as not upgradable (9 Dec 2026)."""
+    from seren_observatory import upgrades
+    from seren_observatory.app import create_app
+    monkeypatch.delenv("SEREN_INSTALLED_DIR", raising=False)
+    theirs, env = fake_home / "person" / "installed", fake_home / "env"
+    default = fake_home / ".seren" / "installed"
+    cfg_path.write_text(f"server:\n  installed_dir: '{theirs}'\n")
+    create_app(load_config())
+    assert upgrades.ledger_dirs() == [theirs, default]
+    monkeypatch.setenv("SEREN_INSTALLED_DIR", str(env))
+    assert upgrades.ledger_dirs() == [env, theirs, default]
+    cfg_path.write_text("server:\n  port: 7777\n")
+    monkeypatch.delenv("SEREN_INSTALLED_DIR")
+    create_app(load_config())
+    assert upgrades.ledger_dirs() == [default], "the default is named once, and another app's setting does not linger"
+
+
+def test_trust_system_store_is_off_until_asked_for_and_says_when_it_cannot(cfg_path, monkeypatch, capsys):
+    import sys
+    import types
+    from seren_observatory.config import trust_system_store
+    took = []
+    monkeypatch.setitem(sys.modules, "truststore", types.SimpleNamespace(inject_into_ssl=lambda: took.append(1)))
+    cfg_path.write_text("server:\n  port: 1\n")
+    assert trust_system_store(load_config()) is False and took == []
+    cfg_path.write_text("tls:\n  trust_system_store: true\n")
+    assert trust_system_store(load_config()) is True and took == [1]
+    monkeypatch.setitem(sys.modules, "truststore", None)            # not installed
+    assert trust_system_store(load_config()) is False
+    assert "seren-observatory[corp]" in capsys.readouterr().out

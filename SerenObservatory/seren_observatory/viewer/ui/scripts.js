@@ -243,6 +243,177 @@ function updateAuthNote() {
     else { note.textContent = 'actions use your 🔑 token'; note.className = 'hint'; }
 }
 
+// -- updates panel -------------------------------------------------------
+// This box's own updates (seren_observatory.box). The check is pip's dry run
+// in each service's venv, so it takes a while and nothing asks for it until
+// the tab is opened. While anything is going the panel polls; when the last
+// step is the Observatory itself the polls fail for a few seconds, which is
+// the restart and not an error.
+let _upd = null, _updTimer = null, _updBorn = null, _updLost = 0;
+const UPD_POLL_MS = 1500, UPD_LOST_MAX = 120;
+
+function openUpdates() {
+    showTab('updates');
+    loadUpdates(true);
+}
+
+async function loadUpdates(first) {
+    clearTimeout(_updTimer);
+    let data;
+    try {
+        data = await api(`${API}/box`);
+    } catch (e) {
+        const code = statusOf(e);
+        if (!code && _upd && _upd.busy && _updLost++ < UPD_LOST_MAX) {
+            $('upd-hint').textContent = 'the Observatory is restarting…';
+            _updTimer = setTimeout(loadUpdates, UPD_POLL_MS);
+            return;
+        }
+        $('upd-hint').textContent = '';
+        if (code === 401) showError(tokenHint(401) + ` <button class="btn-mini" onclick="openToken()">enter token</button>`);
+        else showError(`<b>Updates:</b> ${escapeHtml(code ? e.message : 'the Observatory is not answering')}`);
+        return;
+    }
+    if (_updLost) { _updLost = 0; clearError(); }
+    const was = _upd && _upd.busy;
+    _upd = data;
+    if (_updBorn === null) _updBorn = data.version;
+    renderUpdates();
+    if (data.busy) _updTimer = setTimeout(loadUpdates, UPD_POLL_MS);
+    else if (was === 'updating') loadServices().catch(() => {});
+    if (first && !data.busy && !data.check && !_noToken) checkBox();
+}
+
+async function boxPost(path, body, what) {
+    clearError();
+    try {
+        await api(`${API}/box/${path}`, { method: 'POST', body: JSON.stringify(body || {}) });
+    } catch (e) {
+        const code = statusOf(e);
+        if (code === 503) { _noToken = true; updateAuthNote(); showError(tokenHint(503)); }
+        else if (code === 401) showError(tokenHint(401));
+        else if (code === 409) showError(`<b>${escapeHtml(what)}:</b> something is already running. It shows here when it is this tab's.`);
+        else showError(`<b>${escapeHtml(what)} failed:</b> ${escapeHtml(e.message)}`);
+    }
+    await loadUpdates();
+}
+
+function checkBox() { return boxPost('check', null, 'Check'); }
+
+// name: one service; nothing: everything the check says is behind.
+function updateBox(name) {
+    const rows = ((_upd || {}).check || {}).services || [];
+    const going = name ? [name] : ((_upd || {}).check || {}).behind || [];
+    if (!going.length) return;
+    const self = rows.some(r => r.self && going.includes(r.service));
+    const said = `Update ${going.length === 1 ? going[0] : `${going.length} services`}?\n\n`
+        + (going.length > 1 ? going.join('\n') + '\n\n' : '')
+        + 'Each one restarts. If a new version does not come up, the old one goes back.'
+        + (self ? '\n\nThe Observatory goes last and restarts too, so this page will lose it for a moment.' : '');
+    if (!confirm(said)) return;
+    return boxPost('update', name ? { services: [name] } : {}, 'Update');
+}
+
+const UPD_STEP = {
+    plan: 'planning', peers: 'checking what it needs', snapshot: 'saving a snapshot', config: 'keeping its config',
+    install: 'installing', preflight: 'testing the new version', restart: 'restarting', health: 'waiting for it to come up',
+    put_back: 'checking its config', ledger: 'finishing', rollback_install: 'putting the old version back',
+    rollback_restart: 'restarting the old version',
+};
+const UPD_RUN = { checking: 'Working out what to update…', running: 'Updating', restarting: 'The Observatory is updating itself',
+    done: 'Up to date', partial: 'Some updates failed', failed: 'The update failed', interrupted: 'The update was cut off' };
+const UPD_CHIP = { done: ['up', 'updated'], current: ['na', 'current'], held: ['hold', 'held'], failed: ['down', 'failed'],
+    pending: ['na', 'waiting'], running: ['busy', 'updating'], not_started: ['na', 'not started'] };
+
+function fmtAgo(t) {
+    const s = Date.now() / 1000 - t;
+    if (s < 60) return 'just now';
+    return `${fmtUptime(s)} ago`;
+}
+function shortLib(n) { return n.replace(/^seren-/, ''); }
+const updChip = (cls, text) => `<span class="health-chip ${cls}">${escapeHtml(text)}</span>`;
+
+function renderRun() {
+    const run = _upd.run, box = $('upd-run');
+    // A run that finished with nothing to say is a line; one that is going or
+    // went wrong is its steps.
+    if (!run) { box.innerHTML = ''; return; }
+    const going = ['checking', 'running', 'restarting'].includes(run.state);
+    const steps = (run.steps || []).filter(s => s.state !== 'current');
+    const job = _upd.job;
+    const when = run.finished_at ? ` · ${fmtAgo(run.finished_at)}` : '';
+    const nDone = steps.filter(s => s.state === 'done').length;
+    let title = UPD_RUN[run.state] || run.state;
+    if (run.state === 'done') title = nDone ? `Updated ${nDone} service${nDone === 1 ? '' : 's'}` : 'Nothing needed updating';
+    if (run.state === 'done' && (run.held || []).length) title = nDone ? `${title}, ${run.held.length} held` : `${run.held.length} held`;
+    const lines = steps.map(s => {
+        const [cls, word] = UPD_CHIP[s.state] || ['na', s.state];
+        let at = word;
+        if (s.state === 'running') at = (job && job.service === s.service && UPD_STEP[job.step]) || word;
+        const to = s.from && s.to && s.from !== s.to ? `${s.from} → ${s.to}` : (s.moves || []).map(m => `${shortLib(m.name)} ${m.to}`).join(', ');
+        return `<div class="upd-step"><span class="nm">${escapeHtml(s.service)}</span>
+            <span class="mono">${escapeHtml(to)}</span>${updChip(cls, at)}
+            ${s.error || s.warning ? `<div class="why">${escapeHtml(s.error || s.warning)}</div>` : ''}</div>`;
+    }).join('');
+    const cls = going ? 'going' : (run.state === 'done' ? 'fine' : 'bad');
+    box.innerHTML = `<div class="upd-banner ${cls}" role="status"><div class="head"><b>${escapeHtml(title)}</b><span class="hint">${escapeHtml(when)}</span></div>
+        ${run.error ? `<div class="why">${escapeHtml(run.error)}</div>` : ''}${lines}
+        ${_updBorn && _upd.version !== _updBorn ? `<div class="why">This Observatory is now v${escapeHtml(_upd.version)}. <button class="btn-mini" onclick="location.reload()">reload this page</button></div>` : ''}</div>`;
+}
+
+function updRow(r, busy) {
+    const libs = (r.moves || []).filter(m => m.name !== r.package);
+    const pkg = (r.moves || []).find(m => m.name === r.package);
+    let chip = updChip('up', 'current');
+    if (r.error) chip = updChip('down', 'pip failed');
+    else if ((r.held || []).length) chip = updChip('hold', 'held');
+    else if (r.behind) chip = updChip('busy', 'update');
+    const why = r.error ? [r.error, ...(r.pip || []).slice(-3)].join('\n') : (r.held || []).join('\n');
+    const can = r.behind && !r.error && !(r.held || []).length;
+    return `<div class="upd-row">
+        <span class="nm">${escapeHtml(r.service)}${r.self ? ' <span class="badge">this Observatory</span>' : ''}</span>
+        <span class="mono">${escapeHtml(r.version || '?')}${pkg ? ` <span class="to">→ ${escapeHtml(pkg.to)}</span>` : ''}</span>
+        <span class="mono libs">${libs.length ? libs.map(m => `<span title="${escapeHtml(m.name)} ${escapeHtml(m.from || 'not installed')} → ${escapeHtml(m.to)}">${escapeHtml(shortLib(m.name))} ${escapeHtml(m.to)}</span>`).join('') : '-'}</span>
+        <span class="col">${chip}</span>
+        <span class="acts">${can ? `<button class="btn-mini" data-upd="${escapeHtml(r.service)}" ${busy ? 'disabled' : ''}>Update</button>` : ''}</span>
+        ${why ? `<div class="why">${escapeHtml(why)}</div>` : ''}
+    </div>`;
+}
+
+function renderUpdates() {
+    const c = _upd.check, busy = _upd.busy, behind = (c && c.behind) || [];
+    $('upd-tab').textContent = behind.length ? `Updates (${behind.length})` : 'Updates';
+    const all = $('upd-all');
+    all.textContent = behind.length ? `Update all (${behind.length})` : 'Update all';
+    all.disabled = !!busy || !behind.length || _noToken;
+    $('upd-check').disabled = !!busy || _noToken;
+    $('upd-hint').textContent = busy === 'checking' ? 'asking pip what is new…'
+        : busy === 'updating' ? 'updating…' : (c ? `checked ${fmtAgo(c.checked_at)}` : '');
+    renderRun();
+    if (_upd.check_error && !busy) showError(`<b>The check failed:</b> ${escapeHtml(_upd.check_error)}`);
+    if (!c) {
+        $('upd-table').innerHTML = `<div class="empty">${busy ? 'checking each service…'
+            : _noToken ? 'checking needs a token' : 'not checked yet'}</div>`;
+        $('upd-unseen').innerHTML = '';
+        return;
+    }
+    $('upd-table').innerHTML = c.services.length
+        ? `<div class="upd-head"><span>service</span><span>version</span><span>also moves</span><span>status</span><span></span></div>`
+            + c.services.map(r => updRow(r, busy)).join('')
+        : `<div class="empty">nothing here that pip can update</div>`;
+    // A service with no install record is invisible to pip. Saying where the
+    // records were looked for is what tells a wrong account from a missing one.
+    $('upd-unseen').innerHTML = (c.unseen || []).length ? `<div class="card wide"><h3>Cannot be updated from here</h3>
+        <div class="meta-block">${c.unseen.map(n => `<div class="row"><span class="v">${escapeHtml(n)}</span></div>`).join('')}</div>
+        <p class="hint">No install record for ${c.unseen.length === 1 ? 'it' : 'these'}. Run its Starwright card again to write one. Looked in:
+        ${c.ledgers.map(l => `<code>${escapeHtml(l.path)}</code> (${l.records === null ? 'not there' : l.records + ' found'})`).join(', ')}</p></div>` : '';
+}
+
+$('upd-table').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-upd]');
+    if (b) updateBox(b.dataset.upd);
+});
+
 // -- loaders / boot ------------------------------------------------------
 async function loadServices() {
     const data = await api(`${API}/system/services`);

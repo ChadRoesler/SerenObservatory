@@ -13,7 +13,7 @@ import argparse
 import uvicorn
 
 from .app import create_app
-from .config import load_config
+from .config import load_config, trust_system_store
 
 
 def main() -> None:
@@ -28,6 +28,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    trust_system_store(cfg)
     app = create_app(cfg)
 
     print(f"[seren-observatory] listening on {cfg.host}:{cfg.port}")

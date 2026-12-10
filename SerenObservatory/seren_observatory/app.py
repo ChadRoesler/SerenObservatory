@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse
 
 from . import __version__, manifests
 from .auth import BearerAuthMiddleware, load_token, resolve_secrets_path
-from .config import ObservatoryConfig, load_config
+from .config import ObservatoryConfig, load_config, trust_system_store
 from seren_sinew.request_log import RequestLoggingMiddleware
 from .service_routes import KindRouting, register_all_services
 from .system_routes import router as system_router
@@ -206,6 +206,7 @@ def create_app(cfg: ObservatoryConfig | None = None) -> FastAPI:
   <li><a href="/api/v1/system/ping">/api/v1/system/ping</a> - public liveness</li>
   <li><a href="/api/v1/system/version">/api/v1/system/version</a> - public version</li>
   <li>/api/v1/system/{{node, services, carabiners, health, reclaim}} - auth required</li>
+  <li>/api/v1/box, /api/v1/box/{{check, update}} - this box's own updates - auth required</li>
   <li>/api/v1/service/{{name}}/{{start, stop, restart, health, status, logs, manifest}} - auth required</li>
 </ul>
 <p class="foot">Source of truth: {roster} + {node_file}</p>
@@ -233,6 +234,7 @@ def create_app(cfg: ObservatoryConfig | None = None) -> FastAPI:
     # left "restarting" was this Observatory upgrading itself; the version that
     # came up closes it.
     from . import upgrades
+    upgrades.configure(cfg.installed_dir)
     from .upgrade_routes import router as upgrade_router
     app.state.upgrader = upgrades.Upgrader()
     try:
@@ -242,10 +244,23 @@ def create_app(cfg: ObservatoryConfig | None = None) -> FastAPI:
     except Exception as exc:  # noqa: BLE001 - a job file never stops the Observatory starting
         log.info("could not read upgrade jobs (%s)", exc)
 
+    # The Updates tab (seren_observatory.box): this box's own services, checked
+    # and upgraded from here with no Lodestar. After finish_self_upgrades: a
+    # run that ended in this Observatory's own upgrade reads that job.
+    from . import box
+    from .box_routes import router as box_router
+    app.state.box = box.Box(app.state.upgrader)
+    try:
+        for run_id in box.finish_runs():
+            log.info("closed update run: %s", run_id)
+    except Exception as exc:  # noqa: BLE001 - nor does a run file
+        log.info("could not read update runs (%s)", exc)
+
     # System routes (ping, version, node, services, health, reclaim)
     from .carabiner_routes import router as carabiner_router
     app.include_router(system_router)
     app.include_router(upgrade_router)
+    app.include_router(box_router)
     app.include_router(carabiner_router)
 
     # Service routes: one universal router that discovers manifests per
@@ -291,6 +306,7 @@ def main() -> None:
     import uvicorn
 
     cfg = load_config()
+    trust_system_store(cfg)
     uvicorn.run(
         "seren_observatory.app:app",
         host=cfg.host,

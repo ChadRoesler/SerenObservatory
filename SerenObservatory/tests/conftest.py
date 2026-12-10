@@ -58,6 +58,8 @@ def no_manifests_override(monkeypatch):
     import seren_observatory.manifests as m
     monkeypatch.delenv("SEREN_OBSERVATORY_MANIFESTS", raising=False)
     monkeypatch.setattr(m, "_configured_dir", None)
+    import seren_observatory.upgrades as u          # and server.installed_dir, the same way
+    monkeypatch.setattr(u, "_configured_installed_dir", None)
 
 
 # ── fake home + manifest layout ──────────────────────────────────────────

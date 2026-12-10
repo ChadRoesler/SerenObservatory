@@ -167,6 +167,23 @@ checked again after pip. Lodestar sends the cluster's versions as `peers`;
 asked by hand it is this node's own. `GET /upgrades/versions` lists every
 service here an upgrade can see, its version and what it needs.
 
+**Just this box: the Updates tab.** A box with a Memory, a Loci and a Callosum
+on it and no cluster does not need Lodestar to stay up to date. The viewer's
+Updates tab asks pip what is behind (`POST /box/check`, then `GET /box`) and
+moves all of it, or one service, with a button (`POST /box/update`, optionally
+`{"services": ["seren-memory"]}`). Each service goes through the upgrade job
+above, one at a time: what an app needs goes before it (read from the same
+`peers` extra), and the Observatory itself goes last. One that fails is rolled
+back and the rest carry on. The question is put to pip rather than to PyPI, so
+a package mirror or a proxy pip already knows about is respected. Each job
+takes the service's own snapshot first; with no Lodestar nothing copies that
+to another machine, so point the services' `backup.dir` somewhere else if this
+disk is the only one you have. A service with no install record is listed as
+one it cannot update, with the folders it looked in: `$SEREN_INSTALLED_DIR`,
+`server.installed_dir`, then `~/.seren/installed` of the account the
+Observatory runs as. Starwright's Observatory card writes `installed_dir`, and
+its "just this box" switch binds it to loopback and makes it a token.
+
 ---
 
 ## On Windows

@@ -34,7 +34,7 @@ rather than inline.
 ## Who writes these
 
 | writer | what it covers |
-|---|---|
+| --- | --- |
 | `setup-seren-service.sh` | every `seren-*` constellation service (`systemd` type) |
 | `setup-seren-service.ps1` | the same services on a Windows box (`windows_service` type) |
 | `write_service_manifest` in node prep's `common.sh` | the inference-side services — llama, kokoro, comfy, whisper, coral |
@@ -109,7 +109,7 @@ Everything else is ignored, so extra keys are harmless — put deployment
 notes in there if you like.
 
 | field | meaning |
-|---|---|
+| --- | --- |
 | `service` | the name. Falls back to the filename stem if absent. |
 | `service_type` | one of the five above. Defaults to `pid_file`. |
 | `port` | what it listens on. `0` means "doesn't listen". |
